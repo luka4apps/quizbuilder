@@ -1,0 +1,139 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// MVP subset of models (extensible later)
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  username       String   @unique
+  passwordHash   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  sessions       Session[]
+  documents      Document[]
+  quizzes        Quiz[]
+  generationJobs GenerationJob[]
+}
+
+model Session {
+  id               String   @id @default(uuid())
+  user             User     @relation(fields: [userId], references: [id])
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  revokedAt        DateTime?
+}
+
+model Document {
+  id         String   @id @default(uuid())
+  user       User     @relation(fields: [userId], references: [id])
+  userId     String
+  title      String
+  status     String   // ingested|extracted|failed
+  mimeType   String   // docx or markdown
+  sizeBytes  Int?
+  content    String?  // JSON string of extracted text blocks
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  extractions Extraction[]
+  quizzes    Quiz[]
+  generationJobs GenerationJob[]
+}
+
+model Extraction {
+  id          String   @id @default(uuid())
+  document    Document @relation(fields: [documentId], references: [id])
+  documentId  String
+  status      String   // pending|processing|partial|complete|failed
+  blocks      String?
+  errors      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Quiz {
+  id           String    @id @default(uuid())
+  user         User      @relation(fields: [userId], references: [id])
+  userId       String
+  slug         String
+  title        String
+  description  String?
+  document     Document? @relation(fields: [documentId], references: [id])
+  documentId   String?
+  status       String    // draft|published|archived
+  access       String    // public|limited|private
+  requireLogin Boolean   @default(false)
+  settings     String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  questions    Question[]
+  responses    Response[]
+  generationJobs GenerationJob[]
+
+  @@unique([userId, slug])
+}
+
+model Question {
+  id          String  @id @default(uuid())
+  quiz        Quiz    @relation(fields: [quizId], references: [id])
+  quizId      String
+  orderIndex  Int
+  type        String   // mcq|true_false|short|...
+  content     String   // JSON string: prompt, options, correct, difficulty, rationale, synonyms, weight
+  metadata    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  responseItems ResponseItem[]
+}
+
+model Response {
+  id         String         @id @default(uuid())
+  quiz       Quiz           @relation(fields: [quizId], references: [id])
+  quizId     String
+  userId     String?
+  score      Float?
+  completed  Boolean        @default(false)
+  durationMs Int?
+  summary    String?
+  createdAt  DateTime       @default(now())
+  items      ResponseItem[]
+}
+
+model ResponseItem {
+  id         String   @id @default(uuid())
+  response   Response @relation(fields: [responseId], references: [id])
+  responseId String
+  question   Question @relation(fields: [questionId], references: [id])
+  questionId String
+  answer     String
+  correct    Boolean
+  createdAt  DateTime @default(now())
+}
+
+model GenerationJob {
+  id              String   @id @default(uuid())
+  user            User     @relation(fields: [userId], references: [id])
+  userId          String
+  document        Document @relation(fields: [documentId], references: [id])
+  documentId      String
+  quiz            Quiz?    @relation(fields: [quizId], references: [id])
+  quizId          String?
+  provider        String
+  idempotencyKey  String?  @unique
+  status          String   // pending|running|partial|complete|failed
+  progress        Int      @default(0)
+  chunksTotal     Int      @default(0)
+  chunksDone      Int      @default(0)
+  questionsGenerated Int   @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}

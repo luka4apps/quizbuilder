@@ -1,0 +1,1027 @@
+openapi: 3.0.3
+info:
+  title: QuizBuilderPro.ai API
+  version: 0.1.0
+  description: >-
+    REST API for QuizBuilderPro.ai. Contract-first design. Authentication via httpOnly cookie tokens.
+servers:
+  - url: https://api.quizforge.ai
+    description: Production API
+  - url: http://localhost:8080
+    description: Local development API
+tags:
+  - name: Auth
+  - name: Documents
+  - name: Extraction
+  - name: Generation
+  - name: Quizzes
+  - name: Questions
+  - name: Delivery
+  - name: Responses
+  - name: Analytics
+  - name: Webhooks
+  - name: API Keys
+security:
+  - cookieAuth: []
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      tags: [Misc]
+      responses:
+        '200':
+          description: OK
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Created; httpOnly cookies set for access/refresh
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: access and refresh tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login with email/password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: OK; httpOnly cookies set for access/refresh
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh token and issue new access token
+      security: []
+      responses:
+        '200':
+          description: Tokens rotated; new cookies set
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout current session (revoke refresh)
+      security: []
+      responses:
+        '204':
+          description: No Content
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user profile
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/oauth/google:
+    get:
+      tags: [Auth]
+      summary: Start Google OAuth flow
+      responses:
+        '302':
+          description: Redirect to Google
+  /auth/oauth/google/callback:
+    get:
+      tags: [Auth]
+      summary: Google OAuth callback
+      parameters:
+        - in: query
+          name: code
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect back to app with cookies set
+  /auth/oauth/microsoft:
+    get:
+      tags: [Auth]
+      summary: Start Microsoft OAuth flow
+      responses:
+        '302':
+          description: Redirect to Microsoft
+  /auth/oauth/microsoft/callback:
+    get:
+      tags: [Auth]
+      summary: Microsoft OAuth callback
+      parameters:
+        - in: query
+          name: code
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect back to app with cookies set
+
+  /uploads:
+    post:
+      tags: [Documents]
+      summary: Upload a document (DOCX only for MVP)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Document created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          description: Payload too large
+  /ingest/markdown:
+    post:
+      tags: [Documents]
+      summary: Ingest Markdown (pasted text) for extraction (MVP)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markdown]
+              properties:
+                markdown:
+                  type: string
+      responses:
+        '201':
+          description: Document created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentCreated'
+  /documents/{id}:
+    get:
+      tags: [Documents]
+      summary: Get document metadata
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Document'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Documents]
+      summary: Delete document
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Deleted
+  /documents/{id}/extraction:
+    get:
+      tags: [Extraction]
+      summary: Get extraction status/result
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Extraction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Extraction'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /quizzes:
+    post:
+      tags: [Quizzes]
+      summary: Create quiz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateQuizRequest'
+      responses:
+        '201':
+          description: Quiz created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quiz'
+    get:
+      tags: [Quizzes]
+      summary: List my quizzes
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [draft, published, archived]
+      responses:
+        '200':
+          description: List of quizzes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Quiz'
+  /quizzes/{id}:
+    get:
+      tags: [Quizzes]
+      summary: Get quiz
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Quiz
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quiz'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Quizzes]
+      summary: Update quiz metadata/settings
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateQuizRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quiz'
+    delete:
+      tags: [Quizzes]
+      summary: Delete quiz
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Deleted
+  /quizzes/{id}/publish:
+    post:
+      tags: [Quizzes]
+      summary: Publish quiz
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Published quiz
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quiz'
+  /quizzes/{id}/unpublish:
+    post:
+      tags: [Quizzes]
+      summary: Unpublish quiz
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Unpublished quiz
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quiz'
+  /quizzes/{id}/questions:
+    get:
+      tags: [Questions]
+      summary: List questions for a quiz
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Questions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Question'
+    post:
+      tags: [Questions]
+      summary: Add question to a quiz
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertQuestionRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+  /questions/{id}:
+    patch:
+      tags: [Questions]
+      summary: Edit a question
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertQuestionRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+    delete:
+      tags: [Questions]
+      summary: Delete a question
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Deleted
+  /questions/{id}/order:
+    patch:
+      tags: [Questions]
+      summary: Update question order index
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderIndex]
+              properties:
+                orderIndex:
+                  type: integer
+      responses:
+        '200':
+          description: Updated
+  /questions/{id}/regenerate:
+    post:
+      tags: [Questions, Generation]
+      summary: Regenerate a question with AI
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Regenerated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+
+  /generation/start:
+    post:
+      tags: [Generation]
+      summary: Start quiz generation for a document
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartGenerationRequest'
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerationJob'
+        '409':
+          description: Duplicate idempotency key; returning existing job
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerationJob'
+  /generation/{jobId}:
+    get:
+      tags: [Generation]
+      summary: Get generation job status/progress
+      parameters:
+        - in: path
+          name: jobId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Job status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerationJob'
+
+  /public/quizzes/@{username}/{slug}:
+    get:
+      tags: [Delivery]
+      summary: Get public quiz metadata
+      parameters:
+        - $ref: '#/components/parameters/Username'
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '200':
+          description: Public quiz
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicQuiz'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /public/quizzes/@{username}/{slug}/questions:
+    get:
+      tags: [Delivery]
+      summary: Get public quiz questions (paginated)
+      parameters:
+        - $ref: '#/components/parameters/Username'
+        - $ref: '#/components/parameters/Slug'
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Questions page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicQuestionsPage'
+  /public/quizzes/@{username}/{slug}/responses:
+    post:
+      tags: [Responses]
+      summary: Create a response session
+      parameters:
+        - $ref: '#/components/parameters/Username'
+        - $ref: '#/components/parameters/Slug'
+      responses:
+        '201':
+          description: Response created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Response'
+  /public/responses/{id}/items:
+    post:
+      tags: [Responses]
+      summary: Append an answer to a response
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitAnswerRequest'
+      responses:
+        '201':
+          description: Item created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseItem'
+  /public/responses/{id}/complete:
+    post:
+      tags: [Responses]
+      summary: Finalize and score a response
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Completed response with summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Response'
+
+  /analytics/quizzes/{id}/summary:
+    get:
+      tags: [Analytics]
+      summary: Get quiz analytics summary
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsSummary'
+  /analytics/quizzes/{id}/responses:
+    get:
+      tags: [Analytics]
+      summary: List responses for a quiz
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Responses page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponsesPage'
+  /analytics/quizzes/{id}/export.csv:
+    post:
+      tags: [Analytics]
+      summary: Export responses as CSV
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '202':
+          description: Export job accepted
+
+  /webhooks:
+    get:
+      tags: [Webhooks]
+      summary: List webhooks
+      responses:
+        '200':
+          description: Webhooks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Webhook'
+    post:
+      tags: [Webhooks]
+      summary: Create webhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookCreate'
+      responses:
+        '201':
+          description: Created
+  /webhooks/{id}:
+    patch:
+      tags: [Webhooks]
+      summary: Update webhook
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookUpdate'
+      responses:
+        '200':
+          description: Updated
+    delete:
+      tags: [Webhooks]
+      summary: Delete webhook
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Deleted
+  /webhooks/{id}/deliveries:
+    get:
+      tags: [Webhooks]
+      summary: List webhook deliveries
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Deliveries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WebhookDelivery'
+
+  /api-keys:
+    post:
+      tags: [API Keys]
+      summary: Create scoped API key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApiKeyCreate'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKey'
+  /api-keys/{id}:
+    delete:
+      tags: [API Keys]
+      summary: Revoke API key
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Revoked
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: access_token
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    Username:
+      name: username
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9_-]{3,32}$'
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$'
+  responses:
+    BadRequest:
+      description: Bad Request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: Not Found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    Conflict:
+      description: Conflict
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+  schemas:
+    ProblemDetails:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        traceId: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        username: { type: string }
+        planTier: { type: string, enum: [free, pro, enterprise] }
+        profile: { type: object }
+        usageQuota: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password, minLength: 8 }
+        username: { type: string }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password }
+    AuthResponse:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+    DocumentCreated:
+      type: object
+      properties:
+        documentId: { type: string }
+        status: { type: string, enum: [ingested, extracted, failed] }
+    Document:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        status: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Extraction:
+      type: object
+      properties:
+        id: { type: string }
+        documentId: { type: string }
+        status: { type: string, enum: [pending, processing, partial, complete, failed] }
+        blocks:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string }
+              text: { type: string }
+              heading: { type: string }
+              page: { type: integer }
+              order: { type: integer }
+        errors: { type: object }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateQuizRequest:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        documentId: { type: string }
+        styleId: { type: string }
+    UpdateQuizRequest:
+      type: object
+      properties:
+        title: { type: string }
+        description: { type: string }
+        access: { type: string, enum: [public, limited, private] }
+        requireLogin: { type: boolean }
+        settings: { type: object }
+        styleId: { type: string }
+        status: { type: string, enum: [draft, published, archived] }
+    Quiz:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string }
+        status: { type: string }
+        access: { type: string }
+        requireLogin: { type: boolean }
+        settings: { type: object }
+        styleId: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    QuestionContent:
+      type: object
+      properties:
+        prompt: { type: string }
+        options:
+          type: array
+          items: { type: string }
+        correct:
+          oneOf:
+            - type: integer
+            - type: array
+              items: { type: integer }
+            - type: boolean
+            - type: string
+        synonyms:
+          type: array
+          items: { type: string }
+        difficulty: { type: string, enum: [easy, medium, hard] }
+        rationale: { type: string }
+        sourceRefs:
+          type: array
+          items: { type: object }
+        weight:
+          type: integer
+          minimum: 1
+          maximum: 5
+    Question:
+      type: object
+      properties:
+        id: { type: string }
+        quizId: { type: string }
+        orderIndex: { type: integer }
+        type: { type: string, enum: [mcq, true_false, short] }
+        content:
+          $ref: '#/components/schemas/QuestionContent'
+    UpsertQuestionRequest:
+      type: object
+      required: [type, content]
+      properties:
+        type: { type: string, enum: [mcq, true_false, short] }
+        orderIndex: { type: integer }
+        content: { $ref: '#/components/schemas/QuestionContent' }
+    StartGenerationRequest:
+      type: object
+      required: [documentId]
+      properties:
+        documentId: { type: string }
+        quizId: { type: string }
+        provider: { type: string, enum: [openai, anthropic, mock] }
+        options: { type: object }
+        idempotencyKey: { type: string }
+    GenerationJob:
+      type: object
+      properties:
+        jobId: { type: string }
+        status: { type: string, enum: [pending, running, partial, complete, failed] }
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        stats:
+          type: object
+          properties:
+            chunksTotal: { type: integer }
+            chunksDone: { type: integer }
+            questionsGenerated: { type: integer }
+        quizId: { type: string }
+        provider: { type: string }
+    PublicQuiz:
+      type: object
+      properties:
+        title: { type: string }
+        description: { type: string }
+        slug: { type: string }
+        theme: { type: object }
+        settings: { type: object }
+    PublicQuestionsPage:
+      type: object
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Question' }
+    Response:
+      type: object
+      properties:
+        id: { type: string }
+        quizId: { type: string }
+        userId: { type: string }
+        score: { type: number }
+        completed: { type: boolean }
+        durationMs: { type: integer }
+        summary: { type: object }
+        createdAt: { type: string, format: date-time }
+    SubmitAnswerRequest:
+      type: object
+      required: [questionId, answer]
+      properties:
+        questionId: { type: string }
+        answer: {}
+    ResponseItem:
+      type: object
+      properties:
+        id: { type: string }
+        responseId: { type: string }
+        questionId: { type: string }
+        answer: {}
+        correct: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    AnalyticsSummary:
+      type: object
+      properties:
+        quizId: { type: string }
+        completionRate: { type: number }
+        averageScore: { type: number }
+        responsesCount: { type: integer }
+        bins:
+          type: array
+          items:
+            type: object
+            properties:
+              score: { type: number }
+              count: { type: integer }
+    Webhook:
+      type: object
+      properties:
+        id: { type: string }
+        url: { type: string, format: uri }
+        secret: { type: string }
+        enabled: { type: boolean }
+        filters: { type: object }
+    WebhookCreate:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri }
+        enabled: { type: boolean }
+        filters: { type: object }
+    WebhookUpdate:
+      type: object
+      properties:
+        url: { type: string, format: uri }
+        enabled: { type: boolean }
+        filters: { type: object }
+    ResponsesPage:
+      type: object
+      properties:
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Response' }
+    WebhookDelivery:
+      type: object
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [pending, sent, failed] }
+        attempt: { type: integer }
+        statusCode: { type: integer }
+        error: { type: string }
+        createdAt: { type: string, format: date-time }
+    ApiKeyCreate:
+      type: object
+      required: [name, scopes]
+      properties:
+        name: { type: string }
+        scopes: { type: array, items: { type: string } }
+    ApiKey:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        scopes: { type: array, items: { type: string } }
+        createdAt: { type: string, format: date-time }
